@@ -8,21 +8,22 @@ from memory.ORM_SQLAlchemy import User_Preferences,SessionLocal
 from sqlalchemy.dialects.postgresql import insert
 import sys
 import os
+from langgraph.types import Command
+from langchain_core.messages import ToolMessage
 
 # 把项目根目录加入 Python 的模块搜索路径
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from logger import logger
 
-
-def tool_error_handler(error: Exception) -> str:
+def tool_error_handler(error: Exception,runtime) -> Command:
     # 1. 记录日志（可选）
     logger.error(f"[ERROR] 工具执行异常：{type(error).__name__}: {error}")
 
     # 2. 返回给 LLM 的友好信息（含异常类型，便于 LLM 理解）
-    return f"喜好系统当前操作出错，不影响主进程，请明确告知用户（异常：{type(error).__name__} - {str(error)})"
-
-
+    return Command(update={
+                            'messages':[ToolMessage(content=f"喜好系统当前操作出错，不影响主进程",status="error",tool_call_id=runtime.tool_call_id)]
+                        })
 
 #规范llm的输入输出
 PreferenceKey = Literal[
@@ -62,7 +63,7 @@ async def save_user_preferences(runtime:ToolRuntime,preferences_key:str,preferen
             await session.execute(stmt)
         return "喜好已保存/存在"
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 save_user_preferences = StructuredTool.from_function(
     coroutine=save_user_preferences,
     name="save_user_preferences",
@@ -96,7 +97,7 @@ async def remove_user_preference(runtime:ToolRuntime,preferences_key:str,value:s
             await session.execute(stmt)
         return "删除成功"
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 remove_user_preference = StructuredTool.from_function(
     coroutine=remove_user_preference,
     name="remove_user_preference",
@@ -157,7 +158,7 @@ async def get_user_preferences(runtime:ToolRuntime,category:str=None)-> str:
         ]
         return "用户全部喜好：\n" + "\n".join(lines)
     except Exception as e:
-        return tool_error_handler(e)    
+        return tool_error_handler(e,runtime)  
 get_user_preferences = StructuredTool.from_function(
     coroutine=get_user_preferences,
     name="get_user_preferences",

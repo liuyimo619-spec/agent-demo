@@ -21,8 +21,8 @@ async def lifespan(app: FastAPI):
     app.state.agent = await create_agent_instance(checkpointer)
     # 创建domain_guard 并挂载domain_guard
     app.state.agent_instance = await check_domain_guard()
-    # 清理循环
-    app.state.cleanup_task = asyncio.create_task(
+    # 清理过期内存记忆函数
+    app.state.cleanup_task = asyncio.create_task(  # 携程函数
         cleanup_loop()
     )
     try:

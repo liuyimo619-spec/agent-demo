@@ -5,13 +5,17 @@ from sqlalchemy import func, select
 #导入数据库
 from memory.ORM_SQLAlchemy import Cold_zone_attractions,Cold_Zone_Cities,SessionLocal
 from logger import logger
+from langgraph.types import Command
+from langchain_core.messages import ToolMessage
 
-def tool_error_handler(error: Exception) -> str:
+def tool_error_handler(error: Exception,runtime) -> Command:
     # 1. 记录日志（可选）
     logger.error(f"[ERROR] 工具执行异常：{type(error).__name__}: {error}")
 
     # 2. 返回给 LLM 的友好信息（含异常类型，便于 LLM 理解）
-    return f"冷区系统出错，不影响主进程，请明确告知用户（异常：{type(error).__name__} - {str(error)}）"
+    return Command(update={
+                            'messages':[ToolMessage(content=f"冷区系统出错，不影响主进程",status="error",tool_call_id=runtime.tool_call_id)]
+                        })
 
 #读取冷区
 async def _get_cold_zone_raw(runtime:ToolRuntime, city:str|None = None, include_attractions: bool = True,) -> list[str]|str:
@@ -59,7 +63,7 @@ async def _get_cold_zone_raw(runtime:ToolRuntime, city:str|None = None, include_
                 return '没有冷区数据'
             return f"用户城市冷区：{'、'.join(cold_zones)}"
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 get_cold_zone_raw = StructuredTool.from_function(
     coroutine=_get_cold_zone_raw,
     name="get_cold_zone_raw",

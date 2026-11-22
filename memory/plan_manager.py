@@ -12,12 +12,14 @@ from langchain_core.messages import ToolMessage,HumanMessage,AIMessage
 from memory.ORM_SQLAlchemy import Travel_Plans,SessionLocal,Travel_Plan_Workspace,Cold_Zone_Cities,Cold_zone_attractions
 import json
 from memory.domain_guard import run_plan_critic
-def tool_error_handler(error: Exception) -> str:
+def tool_error_handler(error: Exception,runtime) -> Command:
     # 1. 记录日志（可选）
     logger.error(f"[ERROR] 工具执行异常：{type(error).__name__}: {error}")
 
     # 2. 返回给 LLM 的友好信息（含异常类型，便于 LLM 理解）
-    return f"记忆系统出错，不影响主进程，请明确告知用户（异常：{type(error).__name__} - {str(error)})"
+    return Command(update={
+                            'messages':[ToolMessage(content=f"记忆系统出错，不影响主进程",status="error",tool_call_id=runtime.tool_call_id)]
+                        })
 #1.最底层，单个活动
 class Activity(BaseModel):
     time_slot:Literal["上午", "下午", "晚上"] = Field(description="时间段，只能是 '上午'、'下午'、'晚上'",max_length=2)
@@ -65,7 +67,7 @@ async def _get_all_plan_id(runtime:ToolRuntime)->dict[str,list[int]]|str:
             key_list.setdefault(key,[]).append(plan_id)
         return key_list
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 #根据城市查找该城市的所有plan_id
 async def _list_plan_ids_by_city(runtime:ToolRuntime,city:str)->list:
     '''
@@ -83,7 +85,7 @@ async def _list_plan_ids_by_city(runtime:ToolRuntime,city:str)->list:
         # 设置当前计划key
         return lis.get(city,[])
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 
 #固定城市模糊次数
 async def _get_plan_id_by_city(runtime:ToolRuntime,city:str,offset:int=-1)->int|str:
@@ -108,7 +110,7 @@ async def _get_plan_id_by_city(runtime:ToolRuntime,city:str,offset:int=-1)->int|
             logger.error(f"固定城市模糊次数: 偏移量超出范围")
             return f'偏移量 {offset} 超出范围，总计划数为 {len(lis)}，可用偏移量范围为 {len(lis)-1} 到 {-len(lis)}'
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 get_plan_id_by_city = StructuredTool.from_function(
     coroutine=_get_plan_id_by_city,
     name="get_plan_id_by_city",
@@ -144,7 +146,7 @@ async def _get_plan_key_by_offset(runtime:ToolRuntime,offset:int=-1) ->list[int]
             logger.error(f"模糊旅行次数: 偏移量超出范围")
             return f'偏移量 {offset} 超出范围，总计划数为 {len(lis)}，可用偏移量范围为 {len(lis)-1} 到{-len(lis)}'
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 
 get_plan_key_by_offset = StructuredTool.from_function(
     coroutine=_get_plan_key_by_offset,
@@ -168,7 +170,7 @@ async def _get_city_trip_count(runtime:ToolRuntime,city:str) -> int:
             return lis
         return len(lis)
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 
 get_city_trip_count = StructuredTool.from_function(
     coroutine=_get_city_trip_count,
@@ -199,7 +201,7 @@ async def _get_latest_plan(runtime:ToolRuntime)->str:
             return "没有旅行计划"
     
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 
 get_latest_plan = StructuredTool.from_function(
     coroutine=_get_latest_plan,
@@ -234,7 +236,7 @@ async def _get_plan_by_plan_id(runtime:ToolRuntime,plan_id:int)->str:
         else:
             return "没有旅行计划"
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 get_plan_by_plan_id = StructuredTool.from_function(
     coroutine=_get_plan_by_plan_id,
     name="get_plan_by_plan_id",
@@ -265,7 +267,7 @@ async def _delete_plan(runtime:ToolRuntime,plan_id:int)->str:
             return "删除失败"
         return "删除成功"
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 delete_plan = StructuredTool.from_function(
     coroutine=_delete_plan,
     name="delete_plan",
@@ -295,6 +297,7 @@ async def _generate_plan_key(user_id, city)->int:
 async def _save_plan(runtime: ToolRuntime,plan_data: PlanData,summary: Optional[str] = None,):
     """
     旅行计划表构建工具，会自动生成计划表以及版本号返回旅行计划表,保存到工作台并发送给用户，禁止复述计划表内容。
+    禁止并行该工具，并发运行该工具可能会导致数据丢失
     """
     try:
         # 获取用户 ID
@@ -362,7 +365,7 @@ async def _save_plan(runtime: ToolRuntime,plan_data: PlanData,summary: Optional[
                 })
         
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 save_plan = StructuredTool.from_function(
     coroutine=_save_plan,
     name="save_plan",
@@ -396,7 +399,7 @@ async def _get_plan_summaries(runtime:ToolRuntime,city:str)-> list[str]:
         else:
             return "没有找到该城市的短期记忆"
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 get_plan_summaries = StructuredTool.from_function(
     coroutine=_get_plan_summaries,
     name="get_plan_summaries",
@@ -428,7 +431,7 @@ async def _get_latest_plan_summary(runtime:ToolRuntime)-> str:
         else:
             return "暂未保存短期记忆"
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 get_latest_plan_summary = StructuredTool.from_function(
     coroutine=_get_latest_plan_summary,
     name="get_latest_plan_summary",
@@ -483,7 +486,7 @@ async def _confirm_plan_version(runtime:ToolRuntime,city:str,version_no:int) -> 
                 await session.execute(stmt_insert_Cold_Zone_Attractions)
         return "添加成功"
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 confirm_plan_version = StructuredTool.from_function(
     coroutine=_confirm_plan_version,
     name="confirm_plan_version",
@@ -518,7 +521,7 @@ async def _list_plan_versions(runtime: ToolRuntime, city: str) -> str:
         ]
         return '\n'.join(lines)
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 list_plan_versions = StructuredTool.from_function(
     coroutine=_list_plan_versions,
     name="list_plan_versions",
@@ -556,7 +559,7 @@ async def _get_latest_workspace_plan(runtime:ToolRuntime,details:bool = False) -
         else:
             return f'城市{city}版本号：{version_no}'
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 get_latest_workspace_plan = StructuredTool.from_function(
     coroutine=_get_latest_workspace_plan,
     name="get_latest_workspace_plan",
@@ -590,7 +593,7 @@ async def _list_workspace_plans(runtime:ToolRuntime) -> str:
         ]
         return '\n'.join(lines)
     except Exception as e:
-        return tool_error_handler(e)
+        return tool_error_handler(e,runtime)
 list_workspace_plans = StructuredTool.from_function(
     coroutine=_list_workspace_plans,
     name="list_workspace_plans",

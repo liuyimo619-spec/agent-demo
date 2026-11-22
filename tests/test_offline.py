@@ -35,6 +35,7 @@ from memory.plan_manager import Activity, DayPlan, PlanData
 
 
 class TestToolNameMerge(unittest.TestCase):
+    """工具名合并/计数累加：select_tools 多次选择时，去重保序且调用次数按工具累加。"""
     def test_dedupe_keeps_order(self):
         self.assertEqual(mw.merge_tool_names(["a", "b"], ["b", "c"]), ["a", "b", "c"])
 
@@ -46,6 +47,7 @@ class TestToolNameMerge(unittest.TestCase):
 
 
 class TestTrimHistory(unittest.TestCase):
+    """历史裁剪：超过 20 条 HumanMessage 时裁掉最旧轮次，保留完整问答对、不剩半截。"""
     def _state(self, pairs):
         msgs = []
         for i in range(pairs):
@@ -68,6 +70,7 @@ class TestTrimHistory(unittest.TestCase):
 
 
 class TestToolCallGuards(unittest.TestCase):
+    """逐工具配额 + 超步硬上限：到配额/到硬上限时拦截执行并返回 error，未到时正常放行并计数。"""
     def _req(self, name="maps_geo", tool_counts=None, step_count=10, loaded=None):
         return ToolCallRequest(
             tool_call={"name": name, "id": "tc1", "args": {}},
@@ -107,7 +110,49 @@ class TestToolCallGuards(unittest.TestCase):
         self.assertIn("超出步数上限", res.update["messages"][0].content)
 
 
+class TestUserConsentGate(unittest.TestCase):
+    """行为刻画测试：用户「同意保存/定稿」目前只有提示词软约束。
+
+    工具调用层（auto_load_tool_middleware）对 save_plan / confirm_plan_version
+    没有任何「用户是否同意」的程序级判定，一律放行。本测试刻意固化这一现状：
+    若将来在此处加硬锁（例如要求 state 携带不可伪造的确认标志），本测试应
+    变红，届时按新行为更新断言，而不是静默删掉本类。
+    不预设守卫的理由（11-16 讨论）：概率×后果评估未达行动线，且守卫会
+    消灭「软约束是否可靠」的观测信号——参见超步压测中 22 次违规调用的
+    实证价值，那正是「没加守卫」才看得到的证据。
+    """
+
+    def _req(self, name):
+        return ToolCallRequest(
+            tool_call={"name": name, "id": "tc1", "args": {}},
+            tool=SimpleNamespace(),
+            state={"loaded_tools": [], "tool_counts": {}, "step_count": 10},
+            runtime=None,
+        )
+
+    def _run(self, name):
+        calls = []
+
+        async def handler(_):
+            calls.append(name)
+            return ToolMessage(content="ok", tool_call_id="tc1")
+
+        res = asyncio.run(mw.auto_load_tool_middleware.awrap_tool_call(self._req(name), handler))
+        return res, calls
+
+    def test_save_plan_proceeds_without_user_consent(self):
+        res, calls = self._run("save_plan")
+        self.assertEqual(calls, ["save_plan"])  # 无用户同意也进入执行链
+        self.assertEqual(res.update["messages"][0].content, "ok")
+
+    def test_confirm_plan_version_proceeds_without_user_consent(self):
+        res, calls = self._run("confirm_plan_version")
+        self.assertEqual(calls, ["confirm_plan_version"])  # 同上：定稿也无程序级守卫
+        self.assertEqual(res.update["messages"][0].content, "ok")
+
+
 class TestStepCounter(unittest.TestCase):
+    """步数计数：每轮 +1、缺失时补 0、触达硬上限时直接跳 __end__ 收尾（不再调模型）。"""
     def test_increment(self):
         res = asyncio.run(mw.track_step_count_middleware.abefore_model({"step_count": 10}, None))
         self.assertEqual(res["step_count"], 11)
@@ -125,6 +170,7 @@ class TestStepCounter(unittest.TestCase):
 
 
 class TestSelectTools(unittest.TestCase):
+    """select_tools：只允许白名单内的工具名，非法名直接打回不进入加载链。"""
     def setUp(self):
         fake_tools = [
             SimpleNamespace(name="maps_geo", description="地理编码"),
@@ -144,6 +190,7 @@ class TestSelectTools(unittest.TestCase):
 
 
 class TestCleanPayload(unittest.TestCase):
+    """高德返回瘦身：黑名单字段（电话/照片等）递归剔除，整棵子树黑名单键整体删除。"""
     def test_blacklist_removed_recursively(self):
         payload = {"name": "x", "tel": "110", "photos": ["p"], "child": {"tel": "119", "name": "y"}}
         self.assertEqual(tl.recursive_clean(payload), {"name": "x", "child": {"name": "y"}})
@@ -154,6 +201,7 @@ class TestCleanPayload(unittest.TestCase):
 
 
 class TestSecurity(unittest.TestCase):
+    """认证安全：会话 token 只存哈希、密码哈希可校验且不可逆推。"""
     def test_token_hash_deterministic(self):
         token, token_hash = generate_session_token()
         self.assertEqual(hash_session_token(token), token_hash)
@@ -167,6 +215,7 @@ class TestSecurity(unittest.TestCase):
 
 
 class TestErrorClassification(unittest.TestCase):
+    """异常归因：高德限流/超时类错误可重试，模型类错误不可重试且能归出责任模块。"""
     def test_retryable(self):
         self.assertTrue(should_retry(Exception("CUQPS limit exceeded")))
         self.assertTrue(should_retry(Exception("Read timed out")))
@@ -177,6 +226,7 @@ class TestErrorClassification(unittest.TestCase):
 
 
 class TestPlanSchema(unittest.TestCase):
+    """计划表 schema：默认值不被模型填乱、时段枚举/天序号越界被 pydantic 拒绝、金额保持 Decimal 精度。"""
     def _plan(self, slot="上午"):
         return PlanData(
             city="成都",
@@ -206,6 +256,7 @@ class TestPlanSchema(unittest.TestCase):
 
 
 class TestSavePlanPipeline(unittest.TestCase):
+    """入库流水线：裁判判「合理」才写库并发卡片；判「不合理」或裁判报错都不写库，打回理由回传给主 Agent。"""
     def setUp(self):
         self._orig_critic = pm.run_plan_critic
         self._orig_key = pm._generate_plan_key

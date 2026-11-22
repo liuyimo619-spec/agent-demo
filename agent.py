@@ -119,7 +119,7 @@ PLAN_CARD_MARKER = "\n\n[[PLAN_CARD]]\n"
 #聊天入口+异常重试
 async def chat_loop(agent,user_message,user_id):
     # 配置项
-    #user_id为用户ID，限制最高50步超步，约 11 轮工具往返
+    #user_id为用户ID，限制最高52步超步，约 11 轮工具往返
     config = {"configurable": {"thread_id": user_id}}
     input_data = {"messages": [HumanMessage(content=user_message)],
                           "user_id": user_id,
