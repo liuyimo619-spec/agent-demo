@@ -59,7 +59,6 @@ CHAT_IDLE_TIMEOUT = float(os.getenv("CHAT_IDLE_TIMEOUT", 60))
 #定义自定义状态
 class CustomState(AgentState):
     user_id: NotRequired[str]               # 用户ID唯一标识
-    current_plan_key: NotRequired[str]       # 当前计划key
     step_count: NotRequired[int]               # 当前步骤数
     tool_counts: Annotated[dict, merge_tool_counts]
 
