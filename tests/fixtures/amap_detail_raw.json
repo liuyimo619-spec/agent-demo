@@ -1,0 +1,10 @@
+{
+  "tool": "maps_search_detail",
+  "args": {
+    "id": "B001C07VJ2"
+  },
+  "poi_name": "成都武侯祠博物馆",
+  "fetched_at": "2026-11-27T21:08:34",
+  "endpoint": "https://mcp.amap.com/sse",
+  "raw_text": "{\"id\":\"B001C07VJ2\",\"name\":\"成都武侯祠博物馆\",\"location\":\"104.047992,30.646168\",\"address\":\"武侯祠大街231号\",\"business_area\":\"高升桥\",\"city\":\"成都市\",\"type\":\"科教文化服务;博物馆;博物馆\",\"alias\":\"武侯祠|武侯祠景区\",\"photo\":\"http://store.is.autonavi.com/showpic/2a74b5da7192e4628a9bdcc368e002ac\",\"cost\":\"\",\"opentime2\":\"周一至周日 09:00-18:00\",\"rating\":\"4.8\",\"open_time\":\"09:00-18:00\"}"
+}
