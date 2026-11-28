@@ -98,7 +98,7 @@ async def get_amap_tools():
     return filtered_tools
 
 #联网查询工具
-async def web_search(query: str) -> str:
+async def web_search(query: str,runtime:ToolRuntime) -> Command | str:
     '''
     联网查询
 
@@ -123,7 +123,10 @@ async def web_search(query: str) -> str:
     except TypeError:
         docs = (await retriever.ainvoke(query))[:5]
     except Exception as e:
-        return tool_error_handler(e)
+        logger.error(f"[ERROR] 工具执行异常：{type(e).__name__}: {e}")
+        return Command(update={"messages": [ToolMessage(
+            content="联网搜索失败，不影响主流程", status="error",
+            tool_call_id=runtime.tool_call_id)]})
     if not docs:
         return "没有找到结果"
     doce = []
