@@ -26,7 +26,19 @@
 
 ## 演示
 
-96 秒录屏：[v1.0.0 演示视频](https://github.com/liuyimo619-spec/agent-demo/releases/tag/v1.0.0)（MP4，23.3 MB）
+| 生成的计划卡片 | 领域守卫拒绝 |
+| :---: | :---: |
+| <img src="docs/images/plan-card.png" width="380" alt="计划卡片"> | <img src="docs/images/guard-reject.png" width="450" alt="领域守卫拒绝"> |
+| 4–5 句口语介绍 + 结构化卡片；总价由代码累加，卡片固定标注“不含住宿”与“实际价格以现场为准” | 与旅行无关的输入在入口直接返回 400，不进入主 Agent、不产生模型调用 |
+
+| 流式 ①：刚出第一行 | 流式 ②：几秒后，同一个气泡继续追加 |
+| :---: | :---: |
+| <img src="docs/images/stream-1.png" width="410" alt="流式刚开始"> | <img src="docs/images/stream-2.png" width="410" alt="流式继续追加"> |
+| 提问“重庆三天、预算 1000”，气泡里只有第一行进度 | 后续进度与打回说明陆续写进同一个气泡，不新建节点；最后一行是计划表被评判员打回（景点重复）后，模型按规则补的打回说明 |
+
+> 截图里查询阶段的过程进度句由模型自行生成，提示词只要求“最多一句”，属软约束、偶尔超额——这一点在「设计取舍与已知限制」中如实列出。
+
+96 秒录屏（GitHub 不支持在线播放，点击后为下载）：[v1.0.0 演示视频](https://github.com/liuyimo619-spec/agent-demo/releases/tag/v1.0.0)（MP4，23.3 MB）
 
 依次演示：登录 → 生成计划卡片并修改 → 切换账号验证记忆隔离 → 300 秒总时长熔断后继续对话 → 领域守卫拒绝无关输入 → 计划表评判员连续打回不合理计划（如博物馆排周一闭馆）→ 超步硬上限 → 五层架构与护栏图。
 
@@ -223,6 +235,7 @@ MCP 客户端挂两个拦截器：全局共享的排队节流把调用间隔排�
 │  ├─ cold_zone.py        冷区查询工具
 │  └─ domain_guard.py     领域守卫 + 计划表评判员
 ├─ frontend/index.html    流式对话页 + 登录 + 计划卡片渲染（无构建）
+├─ docs/images/           README 截图（计划卡片 / 领域守卫拒绝）
 ├─ tests/test_offline.py  离线单测（30 例：不发起网络请求 / 不写库 / 不调模型）
 ├─ tests/bench_payload.py 高德瘦身 benchmark（返回体降幅 + 被剔除工具定义体积，离线）
 ├─ tests/fixtures/        2026-11-27 从高德 MCP 抓取的原始返回（text_search / search_detail）与工具目录（tools/list）
